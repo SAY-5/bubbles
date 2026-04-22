@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -1973,6 +1974,33 @@ func TestWord(t *testing.T) {
 		}
 	})
 }
+
+// TestWordLeftEmptyDoesNotHang is a regression test for
+// https://github.com/charmbracelet/bubbletea/issues/1652: pressing
+// alt+left (WordBackward) on an empty textarea used to spin wordLeft()
+// forever because characterLeft() was a no-op and the loop's only exit
+// condition was finding a non-space rune under the cursor.
+func TestWordLeftEmptyDoesNotHang(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		textarea := newTextArea()
+		textarea.SetHeight(3)
+		textarea.SetWidth(20)
+		textarea, _ = textarea.Update(nil)
+		textarea, _ = textarea.Update(tea.KeyPressMsg{
+			Code: tea.KeyLeft, Mod: tea.ModAlt, Text: "alt+left",
+		})
+		_ = textarea.View()
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("wordLeft() hung on empty textarea")
+	}
+}
+
 
 func newTextArea() Model {
 	textarea := New()
